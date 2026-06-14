@@ -25,6 +25,10 @@ static const int M_FRACS[M_VALUES] = {1,2,3,4,5,6,7,8,9,10};
 // working set theorem
 #define W_VALUES 6
 static const long WS[W_VALUES] = {10, 100, 1000, 10000, 100000, 1000000};
+// traversal conjecture (bonus): numero de puntos de muestreo
+// en los que se registra el costo acumulado de la secuencia de
+// busquedas (graficar 2^25 puntos individuales es impracticable)
+#define TRAVERSAL_SAMPLES 200
 
 #define RESULTADOS_DIR "resultados"
 
@@ -85,6 +89,50 @@ static int sample_cdf(const double *cdf, int n) {
             hi = mid;
     }
     return lo;
+}
+
+// mezcla aleatoria de un arreglo de enteros usando el
+// algoritmo de Fisher-Yates: recorre el arreglo desde
+// el final intercambiando cada elemento con uno previo
+// elegido al azar. Se usa para generar permutaciones
+// distintas de un mismo conjunto de claves
+static void shuffle(int *a, long n) {
+    for (long i = n - 1; i > 0; i--) {
+        long j = rand() % (i + 1);
+        int tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+    }
+}
+
+// recorre un arbol en preorden (raiz, izquierdo, derecho)
+// de forma iterativa con una pila explicita (para evitar
+// desbordar la pila de llamadas con arboles muy profundos)
+// y guarda las claves visitadas en out. Retorna la cantidad
+// de nodos visitados
+static long preorder_collect(SplayNode *root, int *out) {
+    long count = 0;
+    if (root == NULL) return 0;
+    long cap = 1024;
+    SplayNode **stack = malloc(cap * sizeof(SplayNode *));
+    long top = 0;
+    stack[top++] = root;
+    while (top > 0) {
+        SplayNode *node = stack[--top];
+        out[count++] = node->key;
+        // se apila primero el hijo derecho y luego el izquierdo
+        // para que al desapilar se procese antes el izquierdo
+        if (node->right) {
+            if (top >= cap) { cap *= 2; stack = realloc(stack, cap * sizeof(SplayNode *)); }
+            stack[top++] = node->right;
+        }
+        if (node->left) {
+            if (top >= cap) { cap *= 2; stack = realloc(stack, cap * sizeof(SplayNode *)); }
+            stack[top++] = node->left;
+        }
+    }
+    free(stack);
+    return count;
 }
 
 // EXPERIMENTOS BASE
@@ -400,6 +448,95 @@ static void working_set(void) {
     printf("[WorkingSet] Resultados guardados en %s\n", path);
 }
 
+// EXPERIMENTO BONUS: TRAVERSAL CONJECTURE
+static void traversal_conjecture(void) {
+    printf("\n[Traversal] N=%d  generando dataset...\n", N_THEOREM);
+    fflush(stdout);
+
+    // dataset base de claves aleatorias
+    int *keys = malloc(N_THEOREM * sizeof(int));
+    for (int i = 0; i < N_THEOREM; i++)
+        keys[i] = (int)rand32();
+
+    // dos permutaciones distintas del mismo conjunto de claves:
+    // T1 y T2 contendran exactamente los mismos elementos pero
+    // con estructuras internas diferentes por el orden de insercion
+    int *perm1 = malloc(N_THEOREM * sizeof(int));
+    int *perm2 = malloc(N_THEOREM * sizeof(int));
+    memcpy(perm1, keys, N_THEOREM * sizeof(int));
+    memcpy(perm2, keys, N_THEOREM * sizeof(int));
+    shuffle(perm1, N_THEOREM);
+    shuffle(perm2, N_THEOREM);
+    free(keys);
+
+    // construir T1
+    printf("[Traversal] Construyendo T1...\n"); fflush(stdout);
+    SplayNode *t1 = NULL;
+    struct timespec ta, tb;
+    clock_gettime(CLOCK_MONOTONIC, &ta);
+    for (int i = 0; i < N_THEOREM; i++)
+        splay_insert(&t1, perm1[i]);
+    clock_gettime(CLOCK_MONOTONIC, &tb);
+    printf("  T1 construido en %.3f s\n", timediff(ta, tb));
+
+    // construir T2
+    printf("[Traversal] Construyendo T2...\n"); fflush(stdout);
+    SplayNode *t2 = NULL;
+    clock_gettime(CLOCK_MONOTONIC, &ta);
+    for (int i = 0; i < N_THEOREM; i++)
+        splay_insert(&t2, perm2[i]);
+    clock_gettime(CLOCK_MONOTONIC, &tb);
+    printf("  T2 construido en %.3f s\n", timediff(ta, tb));
+
+    free(perm1);
+    free(perm2);
+
+    // recorrer T1 en preorden para obtener la secuencia S
+    // (puede haber menos nodos que N_THEOREM por claves repetidas
+    // en el dataset aleatorio; ambos arboles comparten ese conjunto)
+    printf("[Traversal] Recorriendo T1 en preorden...\n"); fflush(stdout);
+    int *S = malloc(N_THEOREM * sizeof(int));
+    long s_count = preorder_collect(t1, S);
+    printf("  Secuencia de %ld nodos\n", s_count);
+    splay_destroy(t1);
+
+    // buscar la secuencia S completa en T2, registrando el costo
+    // acumulado en TRAVERSAL_SAMPLES puntos de muestreo
+    printf("[Traversal] Buscando la secuencia en T2...\n"); fflush(stdout);
+    double cumul[TRAVERSAL_SAMPLES];
+    long sample_k[TRAVERSAL_SAMPLES];
+    int si = 0;
+    clock_gettime(CLOCK_MONOTONIC, &ta);
+    for (long k = 0; k < s_count; k++) {
+        splay_search(&t2, S[k]);
+        if (si < TRAVERSAL_SAMPLES &&
+            k + 1 == s_count * (si + 1) / TRAVERSAL_SAMPLES) {
+            clock_gettime(CLOCK_MONOTONIC, &tb);
+            cumul[si] = timediff(ta, tb);
+            sample_k[si] = k + 1;
+            si++;
+        }
+    }
+    double total = (si > 0) ? cumul[si - 1] : 0.0;
+    splay_destroy(t2);
+    free(S);
+    printf("  Costo total de la travesia: %.6f s\n", total);
+
+    // guardar resultados en traversal.csv
+    char path[256];
+    snprintf(path, sizeof(path), "%s/traversal.csv", RESULTADOS_DIR);
+    FILE *f = fopen(path, "w");
+    if (!f) { perror("fopen traversal.csv"); return; }
+    fprintf(f, "# Traversal Conjecture (bonus)  N=%d  nodos=%ld\n",
+            N_THEOREM, s_count);
+    fprintf(f, "# costo_total_s=%.9f\n", total);
+    fprintf(f, "# k,cumul_s\n");
+    for (int i = 0; i < si; i++)
+        fprintf(f, "%ld,%.9f\n", sample_k[i], cumul[i]);
+    fclose(f);
+    printf("[Traversal] Resultados guardados en %s\n", path);
+}
+
 // MAIN
 // fijamos el limite de pila, fijamos la semilla 
 // y se ejecutamos los experimentos, los posibles argumentos
@@ -418,6 +555,7 @@ int main(int argc, char *argv[]) {
     int run_base = 0;
     int run_seq = 0;
     int run_ws = 0;
+    int run_trav = 0;
 
     if (argc == 1) {
         run_base = 1;
@@ -428,10 +566,11 @@ int main(int argc, char *argv[]) {
             if (strcmp(argv[i], "--base") == 0) run_base = 1;
             else if (strcmp(argv[i], "--sequential") == 0) run_seq = 1;
             else if (strcmp(argv[i], "--working-set") == 0) run_ws = 1;
+            else if (strcmp(argv[i], "--traversal") == 0) run_trav = 1;
             else if (strcmp(argv[i], "--all") == 0)
-                run_base = run_seq = run_ws = 1;
+                run_base = run_seq = run_ws = run_trav = 1;
             else {
-                fprintf(stderr, "Uso: %s [--base] [--sequential] [--working-set] [--all]\n", argv[0]);
+                fprintf(stderr, "Uso: %s [--base] [--sequential] [--working-set] [--traversal] [--all]\n", argv[0]);
                 return 1;
             }
         }
@@ -439,6 +578,7 @@ int main(int argc, char *argv[]) {
     if (run_base) base_experiments();
     if (run_seq) sequential_access();
     if (run_ws) working_set();
+    if (run_trav) traversal_conjecture();
 
     return 0;
 }

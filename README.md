@@ -22,7 +22,8 @@ Los experimentos se lanzan con el ejecutable `tarea2` usando flags de línea de 
 - `./tarea2 --base` ejecuta los 4 escenarios base para N ∈ {2^10, ..., 2^14} con inserción y búsqueda aleatoria y ordenada, tanto uniforme como sesgada.
 - `./tarea2 --sequential` ejecuta el experimento del Sequential Access Theorem con N = 2^25, construyendo un AVL y un Splay Tree con los mismos datos y midiendo el tiempo de búsqueda para m ∈ {N/100, 2N/100, ..., N/10} claves estrictamente crecientes.
 - `./tarea2 --working-set` ejecuta el experimento del Working Set Theorem con N = 2^25, probando M = 10^c · N búsquedas dentro de subconjuntos W de tamaño {10, 10^2, ..., 10^6}.
-- `./tarea2 --all` ejecuta los tres experimentos en secuencia.
+- `./tarea2 --traversal` ejecuta el experimento bonus de la Traversal Conjecture con N = 2^25: construye dos Splay Trees T1 y T2 con los mismos elementos insertados en permutaciones distintas, recorre T1 en preorden y busca esa secuencia en T2, midiendo el costo acumulado.
+- `./tarea2 --all` ejecuta los cuatro experimentos en secuencia.
 
 Todos los resultados numéricos se guardan en archivos CSV dentro del directorio `resultados/`.
 
@@ -45,5 +46,7 @@ El código fuente está en `src/`. El archivo `main.c` orquesta todos los experi
 **Sequential Access Theorem.** Se construyen un AVL y un Splay Tree con N = 2^25 claves aleatorias insertadas en el mismo orden. Luego se ejecutan m búsquedas de claves estrictamente crecientes para m ∈ {N/100, ..., N/10}. Se mide el tiempo acumulado y se comparan las cotas teóricas O(m log n) para el AVL y O(m log(n/m)) para el Splay Tree.
 
 **Working Set Theorem.** Sobre árboles de tamaño N = 2^25, se selecciona un subconjunto aleatorio W de tamaño variable (10, 10^2, ..., 10^6) y se realizan M = 10 · N búsquedas exclusivamente dentro de W. Se mide el tiempo total y se verifica que el Splay Tree escala como O(log W) mientras el AVL permanece en O(log n).
+
+**Traversal Conjecture (bonus).** Se construyen dos Splay Trees T1 y T2 de tamaño N = 2^25 con los mismos elementos pero insertados en dos permutaciones aleatorias distintas (Fisher-Yates). Se recorre T1 en preorden de forma iterativa para obtener la secuencia S y luego se busca S completa en T2. Se mide el costo acumulado en 200 puntos de muestreo y se evalúa empíricamente si el costo total escala como O(n), como postula la conjetura.
 
 

@@ -51,7 +51,7 @@ static void rebalance(AVLNode **root) {
             update_height(y);
             update_height(x);
         // caso LR en el que BF(root->left) < 0
-        // en este aplicamos zig_zig(root)
+        // en este aplicamos zig_zag(root)
         } else {
             zig_zag(root);
             AVLNode *x = *root;
