@@ -32,7 +32,7 @@ Los gráficos se producen desde el notebook `analisis.ipynb`. Cada celda del not
 
 ## Parámetros experimentales
 
-Los experimentos usan c = 1 para el factor de búsquedas (M = 10^c · N) y λ = 0.01 para la función de probabilidad sesgada P(i) = e^{-λ i} · (1 - e^{-λ}) / (1 - e^{-λ N}). La semilla del generador aleatorio está fijada en 42 para asegurar reproducibilidad. Los datasets no se incluyen en la entrega, pues se generan desde cero en cada ejecución.
+Los experimentos usan c = 1 para el factor de búsquedas (M = 10^c · N) y λ = 0.05 para la función de probabilidad sesgada P(i) = e^{-λ i} · (1 - e^{-λ}) / (1 - e^{-λ N}). La semilla del generador aleatorio está fijada en 42. Los datasets no se incluyen en la entrega, pues se generan desde cero en cada ejecución.
 
 ## Estructura del proyecto
 
